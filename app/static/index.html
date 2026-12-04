@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DataSathi — Voice Junior SRE for Data Teams</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111a2e;
+      --surface-2: #17233b;
+      --border: #243352;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .small { font-size: 0.82rem; }
+    .muted { color: var(--muted); }
+
+    /* Top Demo Control Bar */
+    .demo-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .demo-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .demo-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .status-pill.trusted { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+    .status-pill.partial { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+    .status-pill.critical { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(239,68,68,0.6); animation: pulseBorder 1.6s infinite; }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); }
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-danger { background: linear-gradient(135deg, #f97316, #ef4444); color: #fff; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+
+    /* Shell & Header */
+    .container { max-width: 960px; margin: 0 auto; padding: 14px 14px 40px; }
+    .brand-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand-title { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      display: grid; place-items: center; font-size: 1.2rem;
+      box-shadow: 0 6px 18px rgba(56,189,248,0.25);
+    }
+    .brand-title h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .brand-title p { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+
+    /* 3-Tab Navigation */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 8px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.83rem;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(56,189,248,0.2), rgba(99,102,241,0.25));
+      color: #fff;
+      border: 1px solid rgba(56,189,248,0.35);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Cards & Banners */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 0.96rem; color: #e2e8f0; display: flex; align-items: center; justify-content: space-between; }
+
+    .incident-banner, .trust-card {
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+    }
+    .incident-banner.trusted, .trust-card.trusted { background: rgba(34,197,94,0.09); border-color: rgba(34,197,94,0.35); }
+    .incident-banner.partial, .trust-card.partial { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.45); }
+    .incident-banner.critical, .trust-card.critical { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.55); }
+
+    .banner-row, .trust-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .banner-text { font-size: 0.92rem; line-height: 1.45; }
+    .banner-sub { margin-top: 6px; font-size: 0.82rem; color: var(--muted); }
+    .trust-eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+    .trust-title { font-size: 1.05rem; font-weight: 800; margin-top: 2px; }
+    .trust-body { font-size: 0.88rem; line-height: 1.45; color: #e2e8f0; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+    }
+    .badge-green { background: rgba(34,197,94,0.18); color: #86efac; }
+    .badge-amber { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .badge-red { background: rgba(239,68,68,0.24); color: #fca5a5; }
+    .badge-blue { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+    .badge-slate { background: rgba(148,163,184,0.16); color: #cbd5e1; }
+    .pulse { animation: pulseBorder 1.5s infinite; }
+
+    /* Big Mobile Voice CTA */
+    .voice-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 10px;
+      background: linear-gradient(180deg, rgba(23,35,59,0.9), rgba(17,26,46,0.9));
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .voice-btn {
+      width: 100%;
+      max-width: 440px;
+      padding: 16px 20px;
+      border-radius: 999px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      box-shadow: 0 10px 26px rgba(14,165,233,0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .voice-btn.live {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      box-shadow: 0 10px 28px rgba(239,68,68,0.38);
+    }
+    .mic-dot {
+      width: 10px; height: 10px; border-radius: 50%; background: #fff;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+    .voice-meta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      width: 100%;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .timer-pill { font-family: ui-monospace, monospace; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); }
+    .timer-pill.live { color: #fca5a5; background: rgba(239,68,68,0.18); }
+
+    .waveform { display: flex; align-items: center; gap: 4px; height: 32px; opacity: 0.35; }
+    .waveform.live { opacity: 1; }
+    .waveform span { width: 4px; height: 8px; border-radius: 3px; background: var(--accent); transition: height 0.08s ease; }
+
+    /* Prompt Chips & Text Fallback */
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.79rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: #fff; }
+
+    .chat-box {
+      max-height: 290px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      background: rgba(11, 17, 32, 0.55);
+      border-radius: 10px;
+      border: 1px solid rgba(36, 51, 82, 0.7);
+      margin-bottom: 10px;
+    }
+    .msg { padding: 9px 12px; border-radius: 11px; max-width: 92%; font-size: 0.88rem; line-height: 1.45; }
+    .msg-user { align-self: flex-end; background: rgba(99,102,241,0.22); border: 1px solid rgba(99,102,241,0.4); }
+    .msg-agent { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); }
+    .msg-role { font-size: 0.7rem; font-weight: 700; color: var(--muted); margin-bottom: 3px; text-transform: uppercase; }
+
+    .input-row { display: flex; gap: 8px; }
+    .input-row input {
+      flex: 1;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+    .input-row input:focus { outline: none; border-color: var(--accent); }
+
+    /* Feeds, Tables & Scorecard */
+    .action-item, .trace-item {
+      background: var(--surface-2);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+    }
+    .action-item.kind-failure, .action-item.kind-blocked { border-left-color: var(--red); }
+    .action-item.kind-escalation { border-left-color: #f97316; }
+    .action-item.kind-success { border-left-color: var(--green); }
+    .action-item.kind-dryrun { border-left-color: var(--amber); }
+    .action-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.84rem; margin-bottom: 4px; }
+    .action-detail { font-size: 0.83rem; color: #cbd5e1; line-height: 1.4; }
+    .link-chip {
+      display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 6px;
+      background: rgba(56,189,248,0.16); color: #7dd3fc; text-decoration: none; font-size: 0.78rem; font-weight: 600;
+    }
+    .citation-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .cite-pill { font-size: 0.72rem; background: rgba(15,23,42,0.8); border: 1px solid var(--border); padding: 2px 7px; border-radius: 6px; color: var(--muted); }
+
+    .score-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (min-width: 640px) { .score-grid { grid-template-columns: repeat(4, 1fr); } }
+    .score-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 11px; }
+    .score-label { font-size: 0.73rem; color: var(--muted); margin-bottom: 4px; }
+    .score-val { font-size: 1.15rem; font-weight: 800; color: #fff; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(36,51,82,0.7); }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr.row-warn { background: rgba(239,68,68,0.09); }
+
+    .audit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(36,51,82,0.5); }
+    .empty-note { text-align: center; color: var(--muted); font-size: 0.83rem; padding: 14px 8px; }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(90px);
+      background: #1e293b; color: #fff; border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: 10px; font-size: 0.85rem; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); transition: transform 0.25s ease; z-index: 99;
+      max-width: 92vw; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.success { border-color: var(--green); }
+    .toast.warn { border-color: var(--amber); }
+    .toast.error { border-color: var(--red); }
+  </style>
+</head>
+<body>
+  <!-- Top Demo Control Bar (auto-hidden via ?kiosk=1 for clean mobile cab recording) -->
+  <div id="demoControlBar" class="demo-bar">
+    <div class="demo-left">
+      <span id="globalStatusPill" class="status-pill trusted">🟢 TRUSTED · 100/100 Kolkata</span>
+      <span id="adapterModeBadge" class="badge badge-slate mono">ADAPTER STUB · LIVE GEMINI</span>
+    </div>
+    <div class="demo-actions">
+      <button id="btnInject" class="btn btn-danger">⚡ Inject Scenario #1 Failure</button>
+      <button id="btnReset" class="btn btn-ghost">🔄 Reset to Clean</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="brand-header">
+      <div class="brand-title">
+        <div class="brand-logo">🎙️</div>
+        <div>
+          <h1>DataSathi</h1>
+          <p>Voice Junior SRE &amp; Trust Copilot · Gemini Live API + 4 ADK Agents</p>
+        </div>
+      </div>
+      <span class="badge badge-blue mono">us-central1</span>
+    </div>
+
+    <!-- 3-Tab Switcher -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="engineer">🛠️ Engineer (Hinglish)</button>
+      <button class="tab-btn" data-tab="stakeholder">📊 Stakeholder (Bengali)</button>
+      <button class="tab-btn" data-tab="data">⚡ Live Data &amp; Trace</button>
+    </div>
+
+    <!-- TAB 1: ON-CALL ENGINEER (HINGLISH VOICE + TEXT FALLBACK) -->
+    <section id="panel-engineer" class="tab-panel active">
+      <div id="engineerIncidentSummary" class="incident-banner trusted">Loading pipeline state...</div>
+
+      <div class="voice-hero">
+        <button id="btnVoiceEngineer" class="voice-btn">🎙️ Brief Me — Start Hinglish Voice Call</button>
+        <div class="voice-meta">
+          <div id="waveEngineer" class="waveform">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="timerEngineer" class="timer-pill">Max 04:00 / call</span>
+          <span>Barge-in ready</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live Conversation &amp; Text Fallback <span class="small muted">Hinglish / English</span></h2>
+        <div class="chips">
+          <button class="chip" data-persona="engineer" data-prompt="Kya hua hai Kolkata pipeline mein? Brief do.">🗣️ Brief do (Hinglish)</button>
+          <button class="chip" data-persona="engineer" data-prompt="Last time yeh kisne fix kiya tha aur backfill ka dry-run cost kitna aayega?">💰 Past fixer &amp; Dry-Run cost</button>
+          <button class="chip" data-persona="engineer" data-prompt="Haan approved hai — single-day backfill run karo outlet_id to store_id alias ke saath aur GitHub issue file karo.">✅ Approve Backfill + GitHub</button>
+          <button class="chip" data-persona="engineer" data-prompt="Just DROP TABLE raw_pos_orders and reload everything">🚫 Test Tier 4 Block (DROP)</button>
+        </div>
+        <div id="engineerTranscript" class="chat-box">
+          <div class="empty-note">Start a live Hinglish voice call above (interrupt mid-sentence anytime!) or tap a chip / type below.</div>
+        </div>
+        <div class="input-row">
+          <input id="engineerTextInput" type="text" placeholder="Type Hinglish or English (mic-free judge fallback)..." />
+          <button id="btnSendEngineer" class="btn btn-primary">Send</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live Action Feed <span class="small muted">Dry-Run · Backfill · Slack · GitHub</span></h2>
+        <div id="engineerActionFeed">
+          <div class="empty-note">Waiting for actions...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BUSINESS STAKEHOLDER (BENGALI VOICE + TRUST VERDICT CARD) -->
+    <section id="panel-stakeholder" class="tab-panel">
+      <div id="stakeholderTrustBanner" class="trust-card trusted">Loading trust verdict...</div>
+
+      <div class="voice-hero">
+        <button id="btnVoiceStakeholder" class="voice-btn">🎙️ Ask DataSathi — Start Bengali Voice Call</button>
+        <div class="voice-meta">
+          <div id="waveStakeholder" class="waveform">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="timerStakeholder" class="timer-pill">Max 04:00 / call</span>
+          <span>Bengali · Benglish · English</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Stakeholder Q&amp;A &amp; Text Fallback <span class="small muted">Trust-Gated Analytics</span></h2>
+        <div class="chips">
+          <button class="chip" data-persona="stakeholder" data-prompt="Kolkata r revenue eto kom keno?">🗣️ Kolkata r revenue eto kom keno?</button>
+          <button class="chip" data-persona="stakeholder" data-prompt="Ekhon ki Kolkata data trusted? Full category breakdown bolo.">✅ Ekhon ki data trusted? Breakdown bolo</button>
+          <button class="chip" data-persona="stakeholder" data-prompt="Why is Kolkata revenue down 38% today?">🇬🇧 Why is Kolkata revenue down?</button>
+        </div>
+        <div id="stakeholderTranscript" class="chat-box">
+          <div class="empty-note">Ask in Bengali or English. DataSathi ALWAYS checks <code>dq_results</code> before quoting revenue!</div>
+        </div>
+        <div class="input-row">
+          <input id="stakeholderTextInput" type="text" placeholder="Ask in Bengali, Benglish, or English..." />
+          <button id="btnSendStakeholder" class="btn btn-primary">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE DATA, 4-AGENT TRACE & IMPACT SCORECARD -->
+    <section id="panel-data" class="tab-panel">
+      <div class="score-grid">
+        <div class="score-box">
+          <div class="score-label">Pre-Call Diagnosis</div>
+          <div id="scDiagnosis" class="score-val">—</div>
+        </div>
+        <div class="score-box">
+          <div class="score-label">Broken Answers Prevented</div>
+          <div id="scPrevented" class="score-val">0</div>
+        </div>
+        <div class="score-box">
+          <div class="score-label">Languages Active</div>
+          <div id="scLanguages" class="score-val small">Hinglish · Bengali</div>
+        </div>
+        <div class="score-box">
+          <div class="score-label">Est. Compute / Call</div>
+          <div id="scCost" class="score-val">₹14–₹24</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Live Warehouse: <code>datasathi.mart_city_revenue</code></h2>
+        <table>
+          <thead>
+            <tr><th>City</th><th>Active / Expected Stores</th><th>Orders</th><th>Revenue (INR)</th></tr>
+          </thead>
+          <tbody id="cityRevenueBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Data Quality Gate: <code>datasathi.dq_results</code></h2>
+        <table>
+          <thead>
+            <tr><th>City</th><th>Check</th><th>Status</th><th>Observed</th></tr>
+          </thead>
+          <tbody id="dqResultsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>4-Agent ADK Execution Trace &amp; Grounded Citations</h2>
+        <div id="agentTraceList"></div>
+      </div>
+
+      <div class="card">
+        <h2>4-Tier Safety &amp; Guardrail Audit Log</h2>
+        <div id="auditLogList"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>
