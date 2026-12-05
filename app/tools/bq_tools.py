@@ -320,13 +320,21 @@ def estimate_backfill_cost(run_date: str | None = None) -> dict[str, Any]:
         detail=f"Scope: single partition {dt} · Scan: {est['mb_processed']} MB · Est. Cost: ₹{est['estimated_cost_inr']}",
         kind="dryrun",
     )
+    findings = store.findings_report or {}
+    past_match = findings.get("past_incident_match") or (
+        "INC-20261114-004 (Nov 14, 2026) — same East-zone POS schema drift (`store_id` -> `outlet_id`), "
+        "resolved by Ananya Sen via single-partition alias backfill + upstream GitHub ticket."
+    )
     return {
+        "ok": True,
         **est,
         "column_aliases_planned": {"outlet_id": "store_id"},
+        "past_incident_match": past_match,
         "read_back_instruction": (
-            f"Read this exact scope and cost back to the engineer before executing backfill: "
+            f"Read this exact scope and cost back to the engineer in ONE concise turn before executing backfill: "
             f"single partition {dt}, alias outlet_id->store_id, {est['mb_processed']} MB scanned, "
-            f"estimated cost ₹{est['estimated_cost_inr']}."
+            f"estimated cost ₹{est['estimated_cost_inr']}. If asked who fixed it last time, cite past_incident_match "
+            f"from this response directly — do NOT call lookup_knowledge_base afterwards."
         ),
     }
 

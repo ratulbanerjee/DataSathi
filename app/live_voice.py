@@ -76,7 +76,11 @@ def _engineer_tool_declarations() -> list[types.FunctionDeclaration]:
         ),
         types.FunctionDeclaration(
             name="estimate_backfill_cost",
-            description="Run a real BigQuery Dry-Run to check exact partition scope, MB scanned, and INR cost BEFORE executing any backfill.",
+            description=(
+                "Run a real BigQuery Dry-Run to check exact partition scope, MB scanned, and INR cost BEFORE executing any backfill. "
+                "Also returns past_incident_match (Ananya Sen, Nov 14) in the same atomic call — if the engineer asks for dry-run AND "
+                "who fixed it last time, call ONLY estimate_backfill_cost (do NOT also call lookup_knowledge_base)."
+            ),
             parameters=types.Schema(
                 type=types.Type.OBJECT,
                 properties={"run_date": types.Schema(type=types.Type.STRING, description="YYYY-MM-DD partition date")},
@@ -308,9 +312,10 @@ def _build_system_instruction(persona: str, language: str = "en") -> str:
         f"PREFERRED LANGUAGE: {lang_prof['label']}. {lang_prof['engineer_style']}\n\n"
         "CRITICAL SRE & HITL GUARDRAIL RULES:\n"
         "1. Be conclusion-first and concise (2–4 sentences per turn) so the engineer can barge in mid-sentence easily.\n"
-        "2. If the engineer asks who fixed it last time or about runbooks, call `lookup_knowledge_base` (it will find Ananya Sen, Nov 14).\n"
+        "2. If the engineer asks ONLY who fixed it last time or about runbooks, call `lookup_knowledge_base` ONCE (it finds Ananya Sen, Nov 14). "
+        "   If they ask for BOTH dry-run cost AND who fixed it last time, call ONLY `estimate_backfill_cost` — it returns both in one call.\n"
         "3. Before running ANY backfill, ALWAYS call `estimate_backfill_cost` first and read back the exact partition date, "
-        "   column alias (`outlet_id -> store_id`), MB scanned, and estimated ₹ cost, then ask for spoken confirmation.\n"
+        "   column alias (`outlet_id -> store_id`), MB scanned, and estimated ₹ cost in ONE concise reply, then wait for confirmation.\n"
         "4. ONLY after the engineer explicitly confirms (e.g., 'yes go ahead', 'proceed', 'approve', 'haan run karo', 'haan koro', 'pannunga'), call "
         "   ONLY `execute_scoped_backfill` with `explicit_user_approval=True` and `file_github_issue=True`.\n"
         "5. IMPORTANT — SINGLE ATOMIC CONFIRMATION (NO DUPLICATE REPLIES): `execute_scoped_backfill` automatically handles "
@@ -541,18 +546,23 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                     stop_event.set()
 
             async def gemini_to_browser() -> None:
-                # Per-session dedup window (seconds) for mutating/notification tools
-                # Prevents Gemini Live from chaining duplicate side effects & double confirmations
+                # Per-session dedup window (seconds) for tools
+                # Prevents Gemini Live from chaining duplicate side effects & double spoken turns
                 dedup_tools = {
                     "execute_scoped_backfill",
                     "open_upstream_github_issue",
                     "send_slack_status_update",
                     "estimate_backfill_cost",
                     "escalate_incident_severity",
+                    "lookup_knowledge_base",
+                    "get_incident_details",
+                    "check_trust_verdict",
                 }
                 recent_runs: dict[str, tuple[float, Any]] = {}
                 last_backfill_ts: float = 0.0
+                last_dry_run_ts: float = 0.0
                 user_spoke_after_backfill: bool = False
+                user_spoke_after_dry_run: bool = False
                 spoken_turn_chunks: list[str] = []
                 guarded_voice_tools = {
                     "execute_scoped_backfill",
@@ -577,6 +587,8 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                 if in_tx and getattr(in_tx, "text", None):
                                     if last_backfill_ts > 0:
                                         user_spoke_after_backfill = True
+                                    if last_dry_run_ts > 0:
+                                        user_spoke_after_dry_run = True
                                     spoken_turn_chunks.append(in_tx.text)
                                     await _safe_send_json(
                                         ws,
@@ -663,22 +675,56 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                         )
                                         continue
 
-                                    # Guard A: Deduplicate identical mutating/notify tool within 20s
-                                    prev = recent_runs.get(fn_name)
-                                    if fn_name in dedup_tools and prev and (now_mono - prev[0]) < 20.0:
-                                        logger.info("Deduplicated redundant %s call within 20s", fn_name)
+                                    # Guard A: Deduplicate identical tool within 20s (SILENT so Gemini doesn't speak twice!)
+                                    dedup_key = (
+                                        f"{fn_name}:{str(fn_args.get('query', '')).strip().lower()}"
+                                        if fn_name == "lookup_knowledge_base"
+                                        else fn_name
+                                    )
+                                    prev = recent_runs.get(dedup_key) or (
+                                        recent_runs.get(fn_name) if fn_name == "lookup_knowledge_base" else None
+                                    )
+                                    dedup_window = 15.0 if fn_name in ("lookup_knowledge_base", "check_trust_verdict") else 20.0
+                                    if fn_name in dedup_tools and prev and (now_mono - prev[0]) < dedup_window:
+                                        logger.info("Deduplicated redundant %s call (SILENT) within %.0fs", fn_name, dedup_window)
                                         fn_responses.append(
                                             types.FunctionResponse(
                                                 id=fc.id,
                                                 name=fn_name,
+                                                scheduling=types.FunctionResponseScheduling.SILENT,
                                                 response={
                                                     "result": {
                                                         "ok": True,
                                                         "deduplicated": True,
                                                         "note": (
                                                             f"{fn_name} already completed seconds ago. "
-                                                            "Do NOT repeat your previous spoken confirmation; stay brief or wait silently."
+                                                            "Do NOT repeat your previous spoken answer."
                                                         ),
+                                                    }
+                                                },
+                                            )
+                                        )
+                                        continue
+
+                                    # Guard A2: Skip redundant lookup_knowledge_base right after estimate_backfill_cost
+                                    # (estimate_backfill_cost already returned past_incident_match!)
+                                    if (
+                                        fn_name == "lookup_knowledge_base"
+                                        and last_dry_run_ts > 0
+                                        and (now_mono - last_dry_run_ts) < 15.0
+                                        and not user_spoke_after_dry_run
+                                    ):
+                                        logger.info("Skipped redundant lookup_knowledge_base right after dry-run (SILENT)")
+                                        fn_responses.append(
+                                            types.FunctionResponse(
+                                                id=fc.id,
+                                                name=fn_name,
+                                                scheduling=types.FunctionResponseScheduling.SILENT,
+                                                response={
+                                                    "result": {
+                                                        "ok": True,
+                                                        "already_provided": True,
+                                                        "note": "past_incident_match was already returned by estimate_backfill_cost. Do NOT repeat your answer.",
                                                     }
                                                 },
                                             )
@@ -692,11 +738,12 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                         and (now_mono - last_backfill_ts) < 25.0
                                         and not user_spoke_after_backfill
                                     ):
-                                        logger.info("Skipped redundant send_slack_status_update right after backfill")
+                                        logger.info("Skipped redundant send_slack_status_update right after backfill (SILENT)")
                                         fn_responses.append(
                                             types.FunctionResponse(
                                                 id=fc.id,
                                                 name=fn_name,
+                                                scheduling=types.FunctionResponseScheduling.SILENT,
                                                 response={
                                                     "result": {
                                                         "ok": True,
@@ -730,9 +777,19 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                             logger.exception("Tool %s failed", fn_name)
                                             result = {"error": str(tool_exc)}
 
-                                    if fn_name in dedup_tools and isinstance(result, dict) and result.get("ok"):
+                                    if (
+                                        fn_name in dedup_tools
+                                        and isinstance(result, dict)
+                                        and not result.get("error")
+                                        and not result.get("blocked")
+                                    ):
                                         now_done = time.monotonic()
-                                        recent_runs[fn_name] = (now_done, result)
+                                        recent_runs[dedup_key] = (now_done, result)
+                                        if fn_name == "lookup_knowledge_base":
+                                            recent_runs[fn_name] = (now_done, result)
+                                        if fn_name == "estimate_backfill_cost":
+                                            last_dry_run_ts = now_done
+                                            user_spoke_after_dry_run = False
                                         if fn_name == "execute_scoped_backfill":
                                             last_backfill_ts = now_done
                                             user_spoke_after_backfill = False
