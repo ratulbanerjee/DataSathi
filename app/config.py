@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     text_model_id: str = "gemini-3-flash-preview"
     text_location: str = "global"
 
+    # Google Cloud Model Armor (Layer-1 AI Firewall)
+    model_armor_enabled: bool = False
+    model_armor_location: str = "us-central1"
+    model_armor_template_id: str = ""
+    model_armor_fail_open: bool = True
+
+    # Vertex AI Agent Engine (Managed Sessions + Memory Bank)
+    agent_engine_enabled: bool = False
+    agent_engine_location: str = "us-central1"
+    agent_engine_id: str = ""
+
     # Phase 1 adapter mode
     use_real_pipeline: bool = False
     default_run_date: str = "2026-12-05"

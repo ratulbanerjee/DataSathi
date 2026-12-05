@@ -67,7 +67,7 @@ def load_all_knowledge_docs() -> dict[str, str]:
 
 
 def search_knowledge_docs(query: str) -> dict:
-    """Searches local knowledge/*.md docs (runbooks, metric catalog, past incidents)."""
+    """Searches Vertex AI Agent Engine Memory Bank (semantic) + local knowledge/*.md docs."""
     docs = load_all_knowledge_docs()
     terms = [t.strip().lower() for t in query.replace(",", " ").split() if len(t.strip()) >= 2]
     scored: list[tuple[int, str, str]] = []
@@ -84,8 +84,35 @@ def search_knowledge_docs(query: str) -> dict:
         {"document": name, "relevance_score": score, "content": text}
         for score, name, text in scored[:4]
     ]
+
+    source = "repo:knowledge/" if KNOWLEDGE_DIR.exists() else "builtin_fallback:knowledge/"
+    memory_hits: list[dict] = []
+    try:
+        from app.tools.agent_engine_memory import is_agent_engine_configured, retrieve_team_memories
+
+        if is_agent_engine_configured():
+            mem_res = retrieve_team_memories(query, top_k=4)
+            memory_hits = mem_res.get("memories") or []
+            if memory_hits:
+                formatted_facts = "\n".join(f"- {m['fact']}" for m in memory_hits)
+                matches.insert(
+                    0,
+                    {
+                        "document": "vertex_ai_memory_bank",
+                        "relevance_score": 100,
+                        "content": (
+                            "# Vertex AI Agent Engine Memory Bank (Semantic Team Memory)\n"
+                            f"{formatted_facts}"
+                        ),
+                    },
+                )
+                source = f"vertex_ai_memory_bank + {source}"
+    except Exception:
+        pass
+
     return {
         "query": query,
-        "source": "repo:knowledge/" if KNOWLEDGE_DIR.exists() else "builtin_fallback:knowledge/",
+        "source": source,
+        "memory_bank_hits": len(memory_hits),
         "matches": matches,
     }

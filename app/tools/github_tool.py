@@ -9,6 +9,7 @@ import httpx
 
 from app.config import get_settings
 from app.state import store
+from app.tools.model_armor import screen_model_response
 
 logger = logging.getLogger(__name__)
 GITHUB_API_BASE = "https://api.github.com"
@@ -31,6 +32,21 @@ def create_github_issue(
             "issue_url": inc["github_issue_url"],
             "issue_number": inc.get("github_issue_number"),
             "title": title,
+        }
+
+    # Layer-1 Model Armor outbound DLP/safety check before posting to GitHub
+    ma_out = screen_model_response(
+        f"{title}\n\n{body}",
+        actor="GitHub Issue Tool",
+        context="github_issue",
+    )
+    if not ma_out.allowed:
+        return {
+            "ok": False,
+            "blocked": True,
+            "blocked_by": "Google Cloud Model Armor",
+            "matched_filters": ma_out.matched_filters,
+            "error": ma_out.refusal_message,
         }
 
     if not settings.github_token or not settings.github_repo:

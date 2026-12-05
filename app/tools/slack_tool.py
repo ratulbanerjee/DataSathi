@@ -10,6 +10,7 @@ import httpx
 
 from app.config import get_settings
 from app.state import store
+from app.tools.model_armor import screen_model_response
 
 logger = logging.getLogger(__name__)
 SLACK_API_BASE = "https://slack.com/api"
@@ -146,6 +147,21 @@ def post_slack_update(message: str, update_card: bool = True) -> dict[str, Any]:
     settings = get_settings()
     inc = store.active_incident
     thread_ts = inc.get("slack_thread_ts") if inc else None
+
+    # Layer-1 Model Armor outbound check before sending Slack thread messages
+    ma_out = screen_model_response(
+        message,
+        actor="Slack Tool",
+        context="slack_update",
+    )
+    if not ma_out.allowed:
+        return {
+            "ok": False,
+            "blocked": True,
+            "blocked_by": "Google Cloud Model Armor",
+            "matched_filters": ma_out.matched_filters,
+            "error": ma_out.refusal_message,
+        }
 
     if not settings.slack_bot_token or not settings.slack_channel_id:
         store.log_audit(

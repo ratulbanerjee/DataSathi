@@ -15,6 +15,7 @@ from typing import Any
 
 from app.config import get_settings
 from app.state import store
+from app.tools.agent_engine_memory import record_resolved_incident_memory
 from app.tools.github_tool import comment_github_recovery, create_github_issue
 from app.tools.knowledge_tool import search_knowledge_docs
 from app.tools.pipeline_adapter import pipeline_adapter
@@ -215,7 +216,7 @@ def check_trust_verdict(
             "should_escalate_to_p1": False,
             "note": (
                 "Escalation to P1 is ALREADY completed inside this tool call. Do NOT call escalate_incident_severity "
-                "or query_city_revenue afterwards — give ONE crisp Bengali warning now."
+                "or query_city_revenue afterwards — give ONE crisp warning now in the user's selected/spoken language."
             ),
             "caveat": (
                 "38 of 100 Kolkata stores (East Kolkata feed) are missing due to an active POS schema drift "
@@ -238,7 +239,7 @@ def check_trust_verdict(
         "failed_checks": [],
         "caveat": None,
         "verified_revenue": rev,
-        "note": "Verified city revenue is ALREADY included in verified_revenue. Do NOT call query_city_revenue again; answer in ONE concise Bengali turn.",
+        "note": "Verified city revenue is ALREADY included in verified_revenue. Do NOT call query_city_revenue again; answer in ONE concise turn in the user's selected/spoken language.",
     }
 
 
@@ -532,6 +533,11 @@ def execute_scoped_backfill(
         comment_github_recovery(
             run_id=run_id,
             summary=f"Scoped backfill with alias `{source_column} -> {target_column}` restored 100/100 Kolkata stores.",
+        )
+        record_resolved_incident_memory(
+            recovered,
+            summary=f"Alias applied: {source_column}->{target_column}.",
+            async_write=True,
         )
         return {
             "ok": True,

@@ -22,6 +22,7 @@ from google.genai import types
 
 from app.config import get_settings
 from app.state import store
+from app.tools.model_armor import screen_user_prompt
 from app.tools.bq_tools import (
     check_trust_verdict,
     escalate_incident_severity,
@@ -187,7 +188,90 @@ def _stakeholder_tool_declarations() -> list[types.FunctionDeclaration]:
     ]
 
 
-def _build_system_instruction(persona: str) -> str:
+LANGUAGE_PROFILES: dict[str, dict[str, str]] = {
+    "en": {
+        "label": "English",
+        "brief_phrase": "clear, crisp English",
+        "engineer_style": (
+            "Speak naturally in clear, crisp English (e.g., 'P1 alert — the Kolkata East POS file renamed "
+            "store_id to outlet_id, so 38 of 100 stores are missing'). "
+            "If the engineer switches to another language (Hindi, Hinglish, Bengali, Tamil, etc.) mid-call, "
+            "seamlessly match their spoken language."
+        ),
+        "stakeholder_style": (
+            "Speak naturally in warm, executive-ready English with clear numbers in ₹ Lakhs. "
+            "When trust_verdict is PARTIAL or BROKEN, lead with: 'This Kolkata figure is currently PARTIAL — "
+            "please do not act on it yet.' "
+            "If the stakeholder speaks another language (Bengali, Tamil, Hindi, etc.), seamlessly match their language."
+        ),
+    },
+    "hindi": {
+        "label": "Hindi",
+        "brief_phrase": "natural conversational Hindi (with clear English engineering/business terms)",
+        "engineer_style": (
+            "Speak naturally in crisp conversational Hindi with clear English engineering terms (e.g., 'P1 alert hai — "
+            "Kolkata East POS file mein store_id rename hoke outlet_id ho gaya hai, 38 stores missing hain'). "
+            "If the engineer switches to English, Bengali, Tamil, or another language mid-call, seamlessly match them."
+        ),
+        "stakeholder_style": (
+            "Speak naturally in warm, executive-friendly conversational Hindi with clear numbers in ₹ Lakhs. "
+            "When trust_verdict is PARTIAL or BROKEN, lead with: "
+            "'Yeh number abhi PARTIAL hai — is par decision mat lijiye!' "
+            "If the stakeholder speaks another language, seamlessly match their language."
+        ),
+    },
+    "bengali": {
+        "label": "Bengali",
+        "brief_phrase": "natural conversational Bengali (with English tech/data terms)",
+        "engineer_style": (
+            "Speak naturally in crisp conversational Bengali with English engineering terms (Benglish — e.g., "
+            "'P1 alert ache — Kolkata East POS file-e store_id rename hoye outlet_id hoye geche, 38 ta store missing'). "
+            "If the engineer switches to English, Hinglish, Tamil, or another language mid-call, seamlessly match them."
+        ),
+        "stakeholder_style": (
+            "Speak naturally in warm, executive-ready conversational Bengali (or Benglish) with clear numbers in ₹ Lakhs. "
+            "When trust_verdict is PARTIAL or BROKEN, lead with: 'Ei number ta ekhon PARTIAL — decision neben na!' "
+            "If the stakeholder speaks another language, seamlessly match their language."
+        ),
+    },
+    "tamil": {
+        "label": "Tamil",
+        "brief_phrase": "natural conversational Tamil (with English tech/data terms)",
+        "engineer_style": (
+            "Speak naturally in crisp conversational Tamil with English engineering terms (Tanglish — e.g., "
+            "'P1 alert irukku — Kolkata East POS file-la store_id rename aagi outlet_id aayiduchu, 38 stores missing'). "
+            "If the engineer switches to English, Hinglish, Bengali, or another language mid-call, seamlessly match them."
+        ),
+        "stakeholder_style": (
+            "Speak naturally in warm, executive-ready conversational Tamil (with clear English business terms and ₹ Lakhs). "
+            "When trust_verdict is PARTIAL or BROKEN, lead with: 'Indha number ippo PARTIAL-aa irukku — idha vachu decision edukkadheenga!' "
+            "If the stakeholder speaks another language, seamlessly match their language."
+        ),
+    },
+}
+
+
+def normalize_language(raw: str | None, default: str = "en") -> str:
+    val = (raw or "").strip().lower()
+    aliases = {
+        "en": "en",
+        "english": "en",
+        "hi": "hindi",
+        "hindi": "hindi",
+        "hinglish": "hindi",
+        "bn": "bengali",
+        "bengali": "bengali",
+        "benglish": "bengali",
+        "ta": "tamil",
+        "tamil": "tamil",
+        "tanglish": "tamil",
+    }
+    return aliases.get(val, default)
+
+
+def _build_system_instruction(persona: str, language: str = "en") -> str:
+    lang_key = normalize_language(language)
+    lang_prof = LANGUAGE_PROFILES[lang_key]
     snap = store.snapshot()
     inc = snap.get("active_incident")
     findings = snap.get("findings_report")
@@ -197,23 +281,22 @@ def _build_system_instruction(persona: str) -> str:
             "trust_verdict": snap["trust_verdict"],
             "active_incident": inc,
             "precomputed_findings": findings,
+            "selected_language": lang_prof["label"],
         },
         ensure_ascii=False,
     )
 
     if persona == "stakeholder":
         return (
-            "You are DataSathi, a warm, calm, executive-ready Business Data Assistant speaking naturally in "
-            "conversational Bengali (or Benglish / Hindi / English matching the user's spoken language). "
-            "When the user speaks Bengali/Benglish like 'Kolkata r revenue eto kom keno?', respond naturally in spoken Bengali "
-            "with clear numbers in ₹ Lakhs.\n\n"
+            "You are DataSathi, a warm, calm, executive-ready Business Data Assistant. "
+            f"PREFERRED LANGUAGE: {lang_prof['label']}. {lang_prof['stakeholder_style']}\n\n"
             "CRITICAL TRUST RULES:\n"
             "1. ALWAYS call `check_trust_verdict` FIRST before quoting any revenue number.\n"
             "2. If `trust_verdict` is PARTIAL or BROKEN:\n"
             "   - `check_trust_verdict` ALREADY auto-escalates the incident from P2 to P1 for you — do NOT call `escalate_incident_severity` afterwards.\n"
-            "   - Give ONE crisp Bengali response: 'Ei number ta ekhon PARTIAL — decision neben na!' Explain that 38 out of 100 "
-            "     Kolkata stores (East Kolkata POS feed) are missing due to an active schema failure (`store_id` -> `outlet_id`), "
-            "     and confirm the incident has been auto-escalated to P1 for the on-call engineer.\n"
+            f"   - Give ONE crisp {lang_prof['label']} response warning them NOT to act on the partial number. "
+            "     Explain that 38 out of 100 Kolkata stores (East Kolkata POS feed) are missing due to an active schema failure "
+            "     (`store_id` -> `outlet_id`), and confirm the incident has been auto-escalated to P1 for the on-call engineer.\n"
             "3. If `trust_verdict` is TRUSTED:\n"
             "   - Call `query_city_revenue` and share the verified 100/100 Kolkata revenue total and category breakdown crisply in ONE turn.\n"
             "4. Keep spoken responses short (2–4 crisp sentences) and NEVER repeat a response you already spoke.\n\n"
@@ -221,15 +304,14 @@ def _build_system_instruction(persona: str) -> str:
         )
 
     return (
-        "You are DataSathi, a sharp, calm Junior SRE voice partner for an Indian Data Engineer currently commuting in a noisy cab. "
-        "Speak naturally in crisp Hinglish (Hindi + English engineering terms — e.g., 'P1 alert hai — Kolkata East POS file mein "
-        "store_id rename hoke outlet_id ho gaya hai, 38 stores missing hain'). Match English if the engineer switches to English.\n\n"
+        "You are DataSathi, a sharp, calm Junior SRE voice partner for an on-call Data Engineer currently commuting in a noisy cab. "
+        f"PREFERRED LANGUAGE: {lang_prof['label']}. {lang_prof['engineer_style']}\n\n"
         "CRITICAL SRE & HITL GUARDRAIL RULES:\n"
         "1. Be conclusion-first and concise (2–4 sentences per turn) so the engineer can barge in mid-sentence easily.\n"
         "2. If the engineer asks who fixed it last time or about runbooks, call `lookup_knowledge_base` (it will find Ananya Sen, Nov 14).\n"
         "3. Before running ANY backfill, ALWAYS call `estimate_backfill_cost` first and read back the exact partition date, "
         "   column alias (`outlet_id -> store_id`), MB scanned, and estimated ₹ cost, then ask for spoken confirmation.\n"
-        "4. ONLY after the engineer explicitly confirms (e.g., 'haan run karo', 'yes go ahead', 'proceed', 'approve'), call "
+        "4. ONLY after the engineer explicitly confirms (e.g., 'yes go ahead', 'proceed', 'approve', 'haan run karo', 'haan koro', 'pannunga'), call "
         "   ONLY `execute_scoped_backfill` with `explicit_user_approval=True` and `file_github_issue=True`.\n"
         "5. IMPORTANT — SINGLE ATOMIC CONFIRMATION (NO DUPLICATE REPLIES): `execute_scoped_backfill` automatically handles "
         "   the backfill, GitHub Issue creation, AND Slack thread update in one call. NEVER call `open_upstream_github_issue` "
@@ -284,6 +366,8 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
         await ws.close(code=1013)
         return
 
+    lang_key = normalize_language(ws.query_params.get("lang"), default="en")
+    lang_prof = LANGUAGE_PROFILES[lang_key]
     voice_name = "Kore" if persona == "stakeholder" else "Puck"
     tools = (
         [types.Tool(function_declarations=_stakeholder_tool_declarations())]
@@ -299,7 +383,7 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
             )
         ),
         system_instruction=types.Content(
-            parts=[types.Part.from_text(text=_build_system_instruction(persona))]
+            parts=[types.Part.from_text(text=_build_system_instruction(persona, lang_key))]
         ),
         tools=tools,
         input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -319,21 +403,23 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                 {
                     "type": "session_ready",
                     "persona": persona,
+                    "language": lang_key,
                     "model": settings.live_model_id,
                     "max_seconds": settings.voice_session_max_seconds,
                     "active_sessions": active_count,
                 },
             )
 
-            # Auto-start Hinglish conclusion-first briefing for Engineer when an incident is active
+            # Auto-start conclusion-first briefing in selected language for Engineer when an incident is active
             inc = store.active_incident
             if persona == "engineer" and inc and inc.get("status") != "RESOLVED":
                 sev = inc.get("severity", "P2")
                 trigger_msg = (
-                    f"The on-call engineer just tapped 'Brief me' from Slack for active incident {inc['incident_id']} "
+                    f"The on-call engineer just tapped 'Brief me' for active incident {inc['incident_id']} "
                     f"(severity {sev}, verdict {inc['trust_verdict']}). Start immediately with a crisp 2-3 sentence "
-                    f"Hinglish briefing: state the severity ({sev}), the schema drift (`store_id` -> `outlet_id` in "
-                    f"kolkata_east_orders.csv causing 38% Kolkata store loss), and ask if they want a BigQuery Dry-Run cost check."
+                    f"briefing in {lang_prof['brief_phrase']}: state the severity ({sev}), the schema drift "
+                    f"(`store_id` -> `outlet_id` in kolkata_east_orders.csv causing 38% Kolkata store loss), "
+                    f"and ask if they want a BigQuery Dry-Run cost check."
                 )
                 await session.send_client_content(
                     turns=types.Content(role="user", parts=[types.Part.from_text(text=trigger_msg)]),
@@ -393,9 +479,55 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                 await _safe_send_json(
                                     ws, {"type": "transcript", "role": "user", "text": user_text, "final": True}
                                 )
+                                ma_verdict = await asyncio.to_thread(
+                                    screen_user_prompt,
+                                    user_text,
+                                    actor=f"Voice ({persona})",
+                                    context=f"voice_text:{persona}",
+                                )
+                                if not ma_verdict.allowed:
+                                    await _safe_send_json(
+                                        ws,
+                                        {
+                                            "type": "transcript",
+                                            "role": "agent",
+                                            "text": ma_verdict.refusal_message,
+                                            "final": True,
+                                        },
+                                    )
+                                    await _safe_send_json(ws, {"type": "turn_complete"})
+                                    await _safe_send_json(
+                                        ws,
+                                        {
+                                            "type": "tool_event",
+                                            "tool": "model_armor",
+                                            "status": "done",
+                                            "data": {
+                                                "blocked": True,
+                                                "matched_filters": ma_verdict.matched_filters,
+                                                "latency_ms": ma_verdict.latency_ms,
+                                            },
+                                            "state": store.snapshot(),
+                                        },
+                                    )
+                                    continue
                                 await session.send_client_content(
                                     turns=types.Content(
                                         role="user", parts=[types.Part.from_text(text=user_text)]
+                                    ),
+                                    turn_complete=True,
+                                )
+                            elif msg_type == "set_language" and data.get("language"):
+                                new_lang = normalize_language(str(data["language"]), default=lang_key)
+                                new_prof = LANGUAGE_PROFILES[new_lang]
+                                lang_key = new_lang
+                                switch_prompt = (
+                                    f"[Language switch: From this moment onward, respond in {new_prof['brief_phrase']}. "
+                                    "Acknowledge briefly in 1 short sentence in that language and wait for my next question.]"
+                                )
+                                await session.send_client_content(
+                                    turns=types.Content(
+                                        role="user", parts=[types.Part.from_text(text=switch_prompt)]
                                     ),
                                     turn_complete=True,
                                 )
@@ -421,6 +553,13 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                 recent_runs: dict[str, tuple[float, Any]] = {}
                 last_backfill_ts: float = 0.0
                 user_spoke_after_backfill: bool = False
+                spoken_turn_chunks: list[str] = []
+                guarded_voice_tools = {
+                    "execute_scoped_backfill",
+                    "open_upstream_github_issue",
+                    "send_slack_status_update",
+                    "escalate_incident_severity",
+                }
 
                 try:
                     while not stop_event.is_set():
@@ -438,6 +577,7 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                 if in_tx and getattr(in_tx, "text", None):
                                     if last_backfill_ts > 0:
                                         user_spoke_after_backfill = True
+                                    spoken_turn_chunks.append(in_tx.text)
                                     await _safe_send_json(
                                         ws,
                                         {
@@ -468,6 +608,7 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                             await ws.send_bytes(inline.data)
 
                                 if getattr(sc, "turn_complete", False):
+                                    spoken_turn_chunks.clear()
                                     await _safe_send_json(ws, {"type": "turn_complete"})
 
                             # 2. Mid-call tool calls -> execute verified backend tools & stream UI updates
@@ -475,9 +616,52 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                             if tc and getattr(tc, "function_calls", None):
                                 fn_responses: list[types.FunctionResponse] = []
                                 now_mono = time.monotonic()
+                                spoken_text = " ".join(spoken_turn_chunks).strip()
+                                spoken_turn_chunks.clear()
+                                spoken_ma_blocked = None
+                                if spoken_text and any(fc.name in guarded_voice_tools for fc in tc.function_calls):
+                                    ma_check = await asyncio.to_thread(
+                                        screen_user_prompt,
+                                        spoken_text,
+                                        actor=f"Voice ({persona})",
+                                        context=f"voice_audio:{persona}",
+                                    )
+                                    if not ma_check.allowed:
+                                        spoken_ma_blocked = ma_check
+
                                 for fc in tc.function_calls:
                                     fn_name = fc.name
                                     fn_args = dict(fc.args or {})
+
+                                    if spoken_ma_blocked is not None and fn_name in guarded_voice_tools:
+                                        blocked_payload = {
+                                            "ok": False,
+                                            "blocked": True,
+                                            "blocked_by": "Google Cloud Model Armor",
+                                            "matched_filters": spoken_ma_blocked.matched_filters,
+                                            "message": spoken_ma_blocked.refusal_message,
+                                        }
+                                        await _safe_send_json(
+                                            ws,
+                                            {
+                                                "type": "tool_event",
+                                                "tool": "model_armor",
+                                                "status": "done",
+                                                "data": blocked_payload,
+                                                "state": store.snapshot(),
+                                            },
+                                        )
+                                        fn_responses.append(
+                                            types.FunctionResponse(
+                                                id=fc.id,
+                                                name=fn_name,
+                                                response={
+                                                    "result": blocked_payload,
+                                                    "preferred_response_language": LANGUAGE_PROFILES[lang_key]["label"],
+                                                },
+                                            )
+                                        )
+                                        continue
 
                                     # Guard A: Deduplicate identical mutating/notify tool within 20s
                                     prev = recent_runs.get(fn_name)
@@ -569,7 +753,10 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                         types.FunctionResponse(
                                             id=fc.id,
                                             name=fn_name,
-                                            response={"result": result},
+                                            response={
+                                                "result": result,
+                                                "preferred_response_language": LANGUAGE_PROFILES[lang_key]["label"],
+                                            },
                                         )
                                     )
                                 if fn_responses:

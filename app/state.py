@@ -234,8 +234,13 @@ class IncidentStore:
         # Impact scorecard counters
         self.broken_answers_prevented: int = 0
         self.total_interactions: int = 0
-        self.languages_used: set[str] = {"Hinglish", "Bengali", "English"}
+        self.languages_used: list[str] = ["English", "Hindi", "Bengali", "Tamil"]
         self.last_diagnosis_seconds: float | None = None
+        self.model_armor_checks: int = 0
+        self.model_armor_blocks: int = 0
+        self.agent_engine_sessions: int = 0
+        self.agent_engine_memory_recalls: int = 0
+        self.agent_engine_memory_writes: int = 0
 
         # Credit & stability guards
         self._last_action_ts: dict[str, float] = {}
@@ -562,6 +567,22 @@ class IncidentStore:
             self._ledger.enqueue(snap)
         return count
 
+    def record_model_armor_check(self, blocked: bool = False) -> tuple[int, int]:
+        with self._lock:
+            self.model_armor_checks += 1
+            if blocked:
+                self.model_armor_blocks += 1
+            return self.model_armor_checks, self.model_armor_blocks
+
+    def record_agent_engine_event(self, kind: str) -> None:
+        with self._lock:
+            if kind == "session":
+                self.agent_engine_sessions += 1
+            elif kind == "recall":
+                self.agent_engine_memory_recalls += 1
+            elif kind == "write":
+                self.agent_engine_memory_writes += 1
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             inc = dict(self.active_incident) if self.active_incident else None
@@ -576,11 +597,16 @@ class IncidentStore:
                 "scorecard": {
                     "diagnosis_seconds": self.last_diagnosis_seconds,
                     "broken_answers_prevented": self.broken_answers_prevented,
-                    "languages_active": sorted(self.languages_used),
+                    "languages_active": list(self.languages_used),
                     "active_voice_sessions": self._active_voice_sessions,
                     "max_voice_sessions": self.settings.max_concurrent_voice_sessions,
                     "est_cost_inr_per_interaction": "₹14–₹24",
                     "use_real_pipeline": self.settings.use_real_pipeline,
+                    "model_armor_checks": self.model_armor_checks,
+                    "model_armor_blocks": self.model_armor_blocks,
+                    "agent_engine_sessions": self.agent_engine_sessions,
+                    "agent_engine_memory_recalls": self.agent_engine_memory_recalls,
+                    "agent_engine_memory_writes": self.agent_engine_memory_writes,
                 },
             }
 

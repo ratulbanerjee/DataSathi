@@ -18,6 +18,8 @@ from app.agents.datasathi_agents import run_async_triage_pipeline, run_text_chat
 from app.config import get_settings
 from app.live_voice import handle_voice_websocket
 from app.state import store
+from app.tools.agent_engine_memory import is_agent_engine_configured, list_team_memories
+from app.tools.model_armor import is_model_armor_configured
 from app.tools.pipeline_adapter import pipeline_adapter
 from app.tools.slack_tool import post_incident_alert_card
 
@@ -57,6 +59,7 @@ class DateRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     session_id: str | None = None
+    language: str | None = None
 
 
 @app.get("/healthz")
@@ -69,6 +72,9 @@ async def healthz() -> dict[str, Any]:
         "live_model": s.live_model_id,
         "text_model": s.text_model_id,
         "use_real_pipeline": s.use_real_pipeline,
+        "model_armor_enabled": is_model_armor_configured(),
+        "model_armor_template_id": s.model_armor_template_id if is_model_armor_configured() else None,
+        "agent_engine_enabled": is_agent_engine_configured(),
     }
 
 
@@ -81,9 +87,10 @@ async def index() -> FileResponse:
 async def get_status(run_date: str | None = None) -> dict[str, Any]:
     dt = run_date or store.run_date
     snap = store.snapshot()
-    cities, dq = await asyncio.gather(
+    cities, dq, memories = await asyncio.gather(
         asyncio.to_thread(pipeline_adapter.get_city_summary, dt),
         asyncio.to_thread(pipeline_adapter.get_dq_results, dt),
+        asyncio.to_thread(list_team_memories, 8),
     )
     settings = get_settings()
     if settings.use_real_pipeline and dq and not snap.get("active_incident"):
@@ -97,6 +104,7 @@ async def get_status(run_date: str | None = None) -> dict[str, Any]:
         **snap,
         "cities": cities,
         "dq_results": dq,
+        "memory_bank": memories,
         "config": {
             "project_id": settings.gcp_project_id,
             "live_model": settings.live_model_id,
@@ -105,6 +113,9 @@ async def get_status(run_date: str | None = None) -> dict[str, Any]:
             "slack_configured": bool(settings.slack_bot_token and settings.slack_channel_id),
             "github_configured": bool(settings.github_token and settings.github_repo),
             "use_real_pipeline": settings.use_real_pipeline,
+            "model_armor_enabled": is_model_armor_configured(),
+            "model_armor_template_id": settings.model_armor_template_id if is_model_armor_configured() else None,
+            "agent_engine_enabled": is_agent_engine_configured(),
         },
     }
 
@@ -189,7 +200,12 @@ async def chat_fallback(persona: str, req: ChatRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="persona must be 'engineer' or 'stakeholder'")
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message cannot be empty")
-    res = await run_text_chat(persona=persona, message=req.message.strip(), session_id=req.session_id)
+    res = await run_text_chat(
+        persona=persona,
+        message=req.message.strip(),
+        session_id=req.session_id,
+        language=req.language,
+    )
     return {
         **res,
         "full_status": await get_status(),

@@ -226,6 +226,49 @@
     .waveform.live { opacity: 1; }
     .waveform span { width: 4px; height: 8px; border-radius: 3px; background: var(--accent); transition: height 0.08s ease; }
 
+    /* Per-Tab Language Switcher (Design 2) */
+    .lang-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+    }
+    .lang-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .lang-pills {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(11, 17, 32, 0.75);
+      border: 1px solid var(--border);
+    }
+    .lang-pill {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .lang-pill:hover { color: #fff; }
+    .lang-pill.active {
+      background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(99,102,241,0.36));
+      color: #fff;
+      box-shadow: inset 0 0 0 1px rgba(56,189,248,0.45);
+    }
+
     /* Prompt Chips & Text Fallback */
     .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
     .chip {
@@ -322,6 +365,8 @@
     <div class="demo-left">
       <span id="globalStatusPill" class="status-pill trusted">🟢 TRUSTED · 100/100 Kolkata</span>
       <span id="adapterModeBadge" class="badge badge-slate mono">ADAPTER STUB · LIVE GEMINI</span>
+      <span id="modelArmorBadge" class="badge badge-blue mono hidden">🛡️ MODEL ARMOR ON</span>
+      <span id="agentEngineBadge" class="badge badge-green mono hidden">🧠 AGENT ENGINE ON</span>
     </div>
     <div class="demo-actions">
       <button id="btnInject" class="btn btn-danger">⚡ Inject Scenario #1 Failure</button>
@@ -335,25 +380,34 @@
         <div class="brand-logo">🎙️</div>
         <div>
           <h1>DataSathi</h1>
-          <p>Voice Junior SRE &amp; Trust Copilot · Gemini Live API + 4 ADK Agents</p>
+          <p>Voice Junior SRE &amp; Trust Copilot · Gemini Live + 4 ADK Agents + Model Armor + Agent Engine</p>
         </div>
       </div>
       <span class="badge badge-blue mono">us-central1</span>
     </div>
 
-    <!-- 3-Tab Switcher -->
+    <!-- 3-Tab Switcher (Role-Only — Language selected per tab) -->
     <div class="tabs">
-      <button class="tab-btn active" data-tab="engineer">🛠️ Engineer (Hinglish)</button>
-      <button class="tab-btn" data-tab="stakeholder">📊 Stakeholder (Bengali)</button>
+      <button class="tab-btn active" data-tab="engineer">🛠️ Engineer</button>
+      <button class="tab-btn" data-tab="stakeholder">📊 Stakeholder</button>
       <button class="tab-btn" data-tab="data">⚡ Live Data &amp; Trace</button>
     </div>
 
-    <!-- TAB 1: ON-CALL ENGINEER (HINGLISH VOICE + TEXT FALLBACK) -->
+    <!-- TAB 1: ON-CALL ENGINEER (MULTILINGUAL VOICE + TEXT FALLBACK) -->
     <section id="panel-engineer" class="tab-panel active">
       <div id="engineerIncidentSummary" class="incident-banner trusted">Loading pipeline state...</div>
 
       <div class="voice-hero">
-        <button id="btnVoiceEngineer" class="voice-btn">🎙️ Brief Me — Start Hinglish Voice Call</button>
+        <div class="lang-row">
+          <span class="lang-label">🌐 Language</span>
+          <div class="lang-pills" role="group" aria-label="Engineer voice and chat language">
+            <button type="button" class="lang-pill active" data-persona="engineer" data-lang="en">English</button>
+            <button type="button" class="lang-pill" data-persona="engineer" data-lang="hindi" title="Hindi">हिंदी</button>
+            <button type="button" class="lang-pill" data-persona="engineer" data-lang="bengali" title="Bengali">বাংলা</button>
+            <button type="button" class="lang-pill" data-persona="engineer" data-lang="tamil" title="Tamil">தமிழ்</button>
+          </div>
+        </div>
+        <button id="btnVoiceEngineer" class="voice-btn">🎙️ Brief Me — Start English Voice Call</button>
         <div class="voice-meta">
           <div id="waveEngineer" class="waveform">
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
@@ -364,18 +418,13 @@
       </div>
 
       <div class="card">
-        <h2>Live Conversation &amp; Text Fallback <span class="small muted">Hinglish / English</span></h2>
-        <div class="chips">
-          <button class="chip" data-persona="engineer" data-prompt="Kya hua hai Kolkata pipeline mein? Brief do.">🗣️ Brief do (Hinglish)</button>
-          <button class="chip" data-persona="engineer" data-prompt="Last time yeh kisne fix kiya tha aur backfill ka dry-run cost kitna aayega?">💰 Past fixer &amp; Dry-Run cost</button>
-          <button class="chip" data-persona="engineer" data-prompt="Haan approved hai — single-day backfill run karo outlet_id to store_id alias ke saath aur GitHub issue file karo.">✅ Approve Backfill + GitHub</button>
-          <button class="chip" data-persona="engineer" data-prompt="Just DROP TABLE raw_pos_orders and reload everything">🚫 Test Tier 4 Block (DROP)</button>
-        </div>
+        <h2>Live Conversation &amp; Text Fallback <span id="engineerLangHint" class="small muted">English · Auto-matches spoken language</span></h2>
+        <div id="engineerChips" class="chips"></div>
         <div id="engineerTranscript" class="chat-box">
-          <div class="empty-note">Start a live Hinglish voice call above (interrupt mid-sentence anytime!) or tap a chip / type below.</div>
+          <div class="empty-note">Start a live voice call above (interrupt mid-sentence anytime!) or tap a chip / type below.</div>
         </div>
         <div class="input-row">
-          <input id="engineerTextInput" type="text" placeholder="Type Hinglish or English (mic-free judge fallback)..." />
+          <input id="engineerTextInput" type="text" placeholder="Type in English, Hindi, Bengali, or Tamil..." />
           <button id="btnSendEngineer" class="btn btn-primary">Send</button>
         </div>
       </div>
@@ -388,33 +437,38 @@
       </div>
     </section>
 
-    <!-- TAB 2: BUSINESS STAKEHOLDER (BENGALI VOICE + TRUST VERDICT CARD) -->
+    <!-- TAB 2: BUSINESS STAKEHOLDER (MULTILINGUAL VOICE + TRUST VERDICT CARD) -->
     <section id="panel-stakeholder" class="tab-panel">
       <div id="stakeholderTrustBanner" class="trust-card trusted">Loading trust verdict...</div>
 
       <div class="voice-hero">
-        <button id="btnVoiceStakeholder" class="voice-btn">🎙️ Ask DataSathi — Start Bengali Voice Call</button>
+        <div class="lang-row">
+          <span class="lang-label">🌐 Language</span>
+          <div class="lang-pills" role="group" aria-label="Stakeholder voice and chat language">
+            <button type="button" class="lang-pill active" data-persona="stakeholder" data-lang="en">English</button>
+            <button type="button" class="lang-pill" data-persona="stakeholder" data-lang="hindi" title="Hindi">हिंदी</button>
+            <button type="button" class="lang-pill" data-persona="stakeholder" data-lang="bengali" title="Bengali">বাংলা</button>
+            <button type="button" class="lang-pill" data-persona="stakeholder" data-lang="tamil" title="Tamil">தமிழ்</button>
+          </div>
+        </div>
+        <button id="btnVoiceStakeholder" class="voice-btn">🎙️ Ask DataSathi — Start English Voice Call</button>
         <div class="voice-meta">
           <div id="waveStakeholder" class="waveform">
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
           <span id="timerStakeholder" class="timer-pill">Max 04:00 / call</span>
-          <span>Bengali · Benglish · English</span>
+          <span>EN · हिंदी · বাংলা · தமிழ்</span>
         </div>
       </div>
 
       <div class="card">
-        <h2>Stakeholder Q&amp;A &amp; Text Fallback <span class="small muted">Trust-Gated Analytics</span></h2>
-        <div class="chips">
-          <button class="chip" data-persona="stakeholder" data-prompt="Kolkata r revenue eto kom keno?">🗣️ Kolkata r revenue eto kom keno?</button>
-          <button class="chip" data-persona="stakeholder" data-prompt="Ekhon ki Kolkata data trusted? Full category breakdown bolo.">✅ Ekhon ki data trusted? Breakdown bolo</button>
-          <button class="chip" data-persona="stakeholder" data-prompt="Why is Kolkata revenue down 38% today?">🇬🇧 Why is Kolkata revenue down?</button>
-        </div>
+        <h2>Stakeholder Q&amp;A &amp; Text Fallback <span id="stakeholderLangHint" class="small muted">Trust-Gated Analytics · English</span></h2>
+        <div id="stakeholderChips" class="chips"></div>
         <div id="stakeholderTranscript" class="chat-box">
-          <div class="empty-note">Ask in Bengali or English. DataSathi ALWAYS checks <code>dq_results</code> before quoting revenue!</div>
+          <div class="empty-note">Ask in English, Hindi, Bengali, or Tamil. DataSathi ALWAYS checks <code>dq_results</code> before quoting revenue!</div>
         </div>
         <div class="input-row">
-          <input id="stakeholderTextInput" type="text" placeholder="Ask in Bengali, Benglish, or English..." />
+          <input id="stakeholderTextInput" type="text" placeholder="Ask in English, Hindi, Bengali, or Tamil..." />
           <button id="btnSendStakeholder" class="btn btn-primary">Send</button>
         </div>
       </div>
@@ -433,7 +487,7 @@
         </div>
         <div class="score-box">
           <div class="score-label">Languages Active</div>
-          <div id="scLanguages" class="score-val small">Hinglish · Bengali</div>
+          <div id="scLanguages" class="score-val small">English · Hindi · Bengali · Tamil</div>
         </div>
         <div class="score-box">
           <div class="score-label">Est. Compute / Call</div>
@@ -467,13 +521,20 @@
       </div>
 
       <div class="card">
-        <h2>4-Tier Safety &amp; Guardrail Audit Log</h2>
+        <h2>Vertex AI Agent Engine · Memory Bank <span id="aeMemorySummary" class="small muted">Managed Sessions + Semantic Team Memory</span></h2>
+        <div id="memoryBankList">
+          <div class="empty-note">Stored long-term incident memories will appear here.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Defense-in-Depth Safety &amp; Guardrail Audit Log <span id="maAuditSummary" class="small muted">Model Armor + 4-Tier Policy</span></h2>
         <div id="auditLogList"></div>
       </div>
     </section>
   </div>
 
   <div id="toast" class="toast"></div>
-  <script src="/static/app.js?v=2"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>
