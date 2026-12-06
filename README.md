@@ -15,16 +15,18 @@
 
 ---
 
-## 1. The Problem: Silent Partial Loads & 7 PM Commute Triage
+## 1. The Problem & Solution
 
-In Indian retail data teams, pipeline failures rarely happen cleanly at a desk:
-1. **For Business Leaders:** An upstream POS vendor silently renames `store_id` → `outlet_id` in `kolkata_east_orders.csv` (38 of 100 Kolkata stores). Valid feeds still load into BigQuery, so the Executive Revenue dashboard silently drops **~38%** (`₹26.75L → ~₹16.6L`) — causing regional heads to panic or make wrong business calls on **partial data**.
-2. **For On-Call Data Engineers:** Pager alerts hit at 7:00 PM IST in a noisy cab. Clicking through BigQuery logs, GCS headers, runbooks, and past Slack threads on a phone screen takes 40+ minutes — while executives are already asking *"Why did Kolkata revenue crash?"*
+> *"We don't ask engineers to debug by voice. The agent debugs; the engineer decides by voice."*
 
-**DataSathi solves both sides in one voice-native, trust-gated, enterprise-hardened loop:**
-* **Protects Business Stakeholders (English / Hindi / Bengali / Tamil):** Always checks BigQuery `dq_results` **before** quoting any KPI, issues an explicit **`PARTIAL` / `BROKEN` Trust Verdict**, and **auto-escalates `P2 → P1`** in BigQuery & Slack the moment leadership queries affected numbers.
-* **Empowers On-Call Engineers (Multilingual Native Voice):** Sends a Slack **`🎙️ Brief me (Voice)`** mobile deep-link → delivers a `<2s` conclusion-first voice briefing via **Vertex AI Gemini Live API** → supports **mid-sentence barge-in** over cab/street noise → semantically recalls past incidents (*Ananya Sen, Nov 14*) from **Vertex AI Agent Engine Memory Bank** → runs a **real BigQuery Dry-Run** and reads back exact MB & ₹ cost → executes a **voice-approved single-partition backfill**, files a **real GitHub Issue**, updates **Slack threads**, **auto-learns the resolution into Memory Bank**, and restores **`TRUSTED`** data in seconds.
-* **Defense-in-Depth Enterprise Security:** Combines **Google Cloud Model Armor** (Layer-1 runtime AI firewall for Prompt Injection/Jailbreaks, Malicious URIs, RAI & Sensitive Data/PII protection via native ADK callbacks + Live Voice + outbound Slack/GitHub screening) with **Code-Enforced 4-Tier Safety Guardrails** (Layer-2 Python Dry-Run gate & hard `DROP`/`TRUNCATE` blocks).
+### The Problem (7:00 PM IST on a Retail Data Team)
+* **Silent bad data misleads leaders:** A POS vendor renames `store_id → outlet_id` in East Kolkata (38 of 100 stores). Valid feeds still load into BigQuery, silently dropping Kolkata revenue **~38%** (`₹26.75L → ~₹16.6L`) — looking like a real business crash.
+* **Engineers are away from a laptop:** Alerts land in a noisy cab, where triaging BigQuery, GCS, runbooks, and Slack on a phone takes 30–45 minutes while leadership is already asking questions.
+
+### How DataSathi Solves It (100% Live on Google Cloud)
+* **Protects Business Leaders (EN · HI · BN · TA):** Checks BigQuery `dq_results` *before* quoting any KPI — issues a **`PARTIAL` / `BROKEN` Trust Verdict** first and auto-escalates **`P2 → P1`** in BigQuery & Slack.
+* **Voice-Approved Fixes in Minutes:** Auto-diagnoses in ~12s via **4 Google ADK agents** + **Vertex AI Agent Engine Memory Bank** (*recalling past fixes*), then briefs the engineer in `<2s` over **Vertex AI Gemini Live API** (with mid-sentence barge-in), reads real **BigQuery Dry-Run** cost, and executes the approved partition backfill + GitHub Issue + Slack update.
+* **Two-Layer Enterprise Security:** **Google Cloud Model Armor** screens inbound prompt injections & outbound PII leaks, backed by **Python code-enforced guardrails** (Dry-Run approval gate + hard `DROP`/`TRUNCATE` blocks).
 
 ---
 
