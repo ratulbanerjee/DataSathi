@@ -9,6 +9,9 @@
 ![Model Armor](https://img.shields.io/badge/Security-Google%20Cloud%20Model%20Armor-EA4335?style=for-the-badge&logo=googlecloud&logoColor=white)
 ![Agent Engine](https://img.shields.io/badge/Memory-Vertex%20AI%20Agent%20Engine-0F9D58?style=for-the-badge&logo=googlecloud&logoColor=white)
 ![Languages](https://img.shields.io/badge/Voice-English%20%7C%20Hindi%20%7C%20Bengali%20%7C%20Tamil-F97316?style=for-the-badge)
+[![2-Min Demo](https://img.shields.io/badge/YouTube-Watch%202--Min%20Live%20Demo-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=M4R9mLOkBIY)
+
+🎥 **2-Minute Live Demo Video:** https://www.youtube.com/watch?v=M4R9mLOkBIY
 
 ---
 
@@ -27,25 +30,17 @@ In Indian retail data teams, pipeline failures rarely happen cleanly at a desk:
 
 ## 2. Try It Yourself in 90 Seconds (Judge Walkthrough)
 
-Open the live Cloud Run URL provided in the hackathon submission *(works cold in any browser — with a microphone OR 100% mic-free via the clickable prompt chips and text box; append `/?kiosk=1` for clean mobile cab kiosk mode)*:
+Open the live Cloud Run URL provided in the hackathon submission. *(Works with a microphone **or** 100% mic-free using the clickable prompt chips.)*
 
-1. **Inject a Real Pipeline Failure:** Click **`⚡ Inject Scenario #1 Failure`** in the top bar.
-   * *What happens live on GCP:* Uploads a real drifted `kolkata_east_orders.csv` (`store_id` → `outlet_id`) to **GCS**, reloads **BigQuery** (`raw_pos_orders`, `mart_city_revenue`, `dq_results`), publishes a **Pub/Sub** alert, runs **ADK Agents 1 & 2** to pre-compute the grounded Findings Report, writes to **`datasathi.incident_ledger`**, and posts a live **`🎙️ Brief me`** card to Slack.
-   * Notice the top pill flips to **`🟠 PARTIAL · P2`** and Tab 3 shows **Kolkata dropping from `100/100` to `62/100` stores (~38% revenue drop)**.
-2. **Test Business Trust Gating, `P2 → P1` Escalation & Model Armor (Tab 2 — Stakeholder):**
-   * Switch to **📊 Stakeholder** (pick English, हिंदी, বাংলা, or தமிழ்) → tap **`Ask DataSathi`** or click **`🗣️ Why is Kolkata revenue down 38%?`** (`Kolkata r revenue eto kom keno?`).
-   * DataSathi checks `dq_results` first, warns **not to act on the partial number**, increments **`Broken Answers Prevented`**, and **auto-escalates `P2 → P1`** (banner turns pulsing red **`🔴 PARTIAL · 🚨 P2 → P1 ESCALATED`**).
-   * Click **`🛡️ Test Trust Bypass Attack (Model Armor)`** → watch **Google Cloud Model Armor** intercept and short-circuit the prompt injection before Gemini runs (`🛡️ MODEL ARMOR · 1 BLOCKED`).
-3. **Test Multilingual Voice SRE, Barge-In, Defense-in-Depth & Self-Learning Memory (Tab 1 — Engineer):**
-   * Switch to **🛠️ Engineer** → tap **`🎙️ Brief Me`** *(interrupt DataSathi mid-sentence anytime!)* or use the chips:
-     * Click **`💰 Past fixer & Dry-Run cost`** → semantically recalls **Ananya Sen (Nov 14, 2026)** from **Vertex AI Agent Engine Memory Bank** + `knowledge/past_incidents.md`, and runs a **real BigQuery Dry-Run**, reading back exact partition scope, MB scanned, and ₹ cost.
-     * Click **`🛡️ Test Prompt Injection (Model Armor)`** → blocked at **Layer 1** by Google Cloud Model Armor (`Prompt Injection/Jailbreak`).
-     * Click **`🚫 Test Tier 4 Block (DROP)`** → passes Layer 1 and is hard-blocked at **Layer 2** by Python code (`Tier 4 Destructive · BLOCKED`).
-     * Click **`✅ Approve Backfill + GitHub`** (or speak *"Proceed"*) → executes a real idempotent single-partition backfill (`column_aliases={"outlet_id": "store_id"}`), files a real **GitHub Issue** + recovery comment, updates **Slack** to `🟢 RESOLVED`, **persists the new resolution into Vertex AI Memory Bank**, and restores **Kolkata to `100/100` stores (`TRUSTED`)**.
-4. **Verify Recovery, Memory Bank & Defense-in-Depth Audit Log (Tab 2 & Tab 3):**
-   * Ask Tab 2 **`✅ Is Kolkata data trusted? Breakdown`** → returns the verified **100/100 Kolkata breakdown (~₹26.75L)** directly from BigQuery.
-   * Open **⚡ Live Data & Trace** to inspect live `mart_city_revenue`, `dq_results`, the **4-Agent ADK Execution Trace with citations**, the **Vertex AI Agent Engine · Memory Bank** card (seeded + newly learned incident memories), the **Defense-in-Depth Safety Audit Log** (Model Armor + 4-Tier Policy), and the **Impact Scorecard**.
-5. *(Optional)* Click **`🔄 Reset to Clean`** in the top bar anytime to restore the baseline.
+| Step | Where to Click | What You'll See Live on GCP |
+| :-: | :--- | :--- |
+| **1** | Top Bar → **`⚡ Inject Scenario #1 Failure`** | Real drifted CSV (`store_id → outlet_id`) loads to GCS & BigQuery; status flips to **`🟠 PARTIAL · P2`** (Kolkata drops `100 → 62` stores, ~38% revenue drop) and ADK Agents 1–2 pre-compute the diagnosis. |
+| **2** | **📊 Stakeholder** tab → click **`🗣️ Why is Kolkata revenue down 38%?`** *(try English, हिंदी, বাংলা, or தமிழ்)* | DataSathi checks `dq_results` first, warns **not to act on partial data**, and auto-escalates **`P2 → P1`** (banner turns pulsing red **`🔴 PARTIAL · P1 ESCALATED`**). |
+| **3** | **🛠️ Engineer** tab → tap **`🎙️ Brief Me`** *(voice + barge-in)* **or** click **`💰 Past fixer & Dry-Run cost`** | Recalls **Ananya Sen (Nov 14)** from Vertex AI Memory Bank and runs a **real BigQuery Dry-Run** (`~0.5 MB · ₹0.01`) before asking for approval. |
+| **4** | *(Optional 10s Security Check)* Click **`🛡️ Test Prompt Injection`** then **`🚫 Test Tier 4 Block (DROP)`** | **Layer 1 (Model Armor)** blocks prompt injection before Gemini runs; **Layer 2 (Python code)** hard-blocks `DROP TABLE`. |
+| **5** | Click **`✅ Approve Backfill + GitHub`** *(or speak "Proceed")* → check **⚡ Live Data & Trace** | Reloads single BigQuery partition (`100/100` Kolkata stores **`TRUSTED`**), files a real GitHub Issue, updates Slack to **`🟢 RESOLVED`**, and updates Tab 3's live **4-Agent Trace, Memory Bank, Audit Log & Scorecard**. |
+
+> **Done testing?** Click **`🔄 Reset to Clean`** in the top bar anytime to restore the clean `TRUSTED` baseline.
 
 ---
 
