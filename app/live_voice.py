@@ -480,7 +480,7 @@ async def handle_voice_websocket(ws: WebSocket, persona: str) -> None:
                                 continue
                             msg_type = data.get("type")
                             if msg_type == "text_input" and data.get("text"):
-                                user_text = str(data["text"]).strip()
+                                user_text = str(data["text"]).strip()[:800]
                                 await _safe_send_json(
                                     ws, {"type": "transcript", "role": "user", "text": user_text, "final": True}
                                 )

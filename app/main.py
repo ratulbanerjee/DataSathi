@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import threading
+import time
+from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +17,7 @@ from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents.datasathi_agents import run_async_triage_pipeline, run_text_chat
 from app.config import get_settings
@@ -52,14 +57,44 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_CHAT_RATE_LOCK = threading.Lock()
+_CHAT_TIMESTAMPS: deque[float] = deque()
+_CHAT_MAX_PER_MINUTE = 20
+
+
+def _validate_run_date(raw: str | None, fallback: str) -> str:
+    val = (raw or "").strip() or fallback
+    if not _DATE_RE.fullmatch(val):
+        raise HTTPException(status_code=400, detail="run_date must be formatted as YYYY-MM-DD")
+    try:
+        datetime.strptime(val, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid calendar run_date") from exc
+    return val
+
+
+def _enforce_chat_rate_limit() -> None:
+    now = time.monotonic()
+    with _CHAT_RATE_LOCK:
+        while _CHAT_TIMESTAMPS and (now - _CHAT_TIMESTAMPS[0]) > 60.0:
+            _CHAT_TIMESTAMPS.popleft()
+        if len(_CHAT_TIMESTAMPS) >= _CHAT_MAX_PER_MINUTE:
+            raise HTTPException(
+                status_code=429,
+                detail="Rate limit active (credit safeguard). Please wait a moment before sending another message.",
+            )
+        _CHAT_TIMESTAMPS.append(now)
+
+
 class DateRequest(BaseModel):
-    run_date: str | None = None
+    run_date: str | None = Field(default=None, max_length=16)
 
 
 class ChatRequest(BaseModel):
-    message: str
-    session_id: str | None = None
-    language: str | None = None
+    message: str = Field(..., min_length=1, max_length=800)
+    session_id: str | None = Field(default=None, max_length=80)
+    language: str | None = Field(default=None, max_length=24)
 
 
 @app.get("/healthz")
@@ -68,7 +103,6 @@ async def healthz() -> dict[str, Any]:
     s = get_settings()
     return {
         "status": "ok",
-        "project": s.gcp_project_id,
         "live_model": s.live_model_id,
         "text_model": s.text_model_id,
         "use_real_pipeline": s.use_real_pipeline,
@@ -85,7 +119,7 @@ async def index() -> FileResponse:
 
 @app.get("/api/status")
 async def get_status(run_date: str | None = None) -> dict[str, Any]:
-    dt = run_date or store.run_date
+    dt = _validate_run_date(run_date, store.run_date)
     snap = store.snapshot()
     cities, dq, memories = await asyncio.gather(
         asyncio.to_thread(pipeline_adapter.get_city_summary, dt),
@@ -106,7 +140,6 @@ async def get_status(run_date: str | None = None) -> dict[str, Any]:
         "dq_results": dq,
         "memory_bank": memories,
         "config": {
-            "project_id": settings.gcp_project_id,
             "live_model": settings.live_model_id,
             "text_model": settings.text_model_id,
             "voice_session_max_seconds": settings.voice_session_max_seconds,
@@ -129,7 +162,7 @@ async def inject_scenario1(req: DateRequest | None = None) -> dict[str, Any]:
             detail=f"Rate limit active (credit safeguard). Please wait {wait_s}s before injecting again.",
         )
 
-    dt = (req.run_date if req and req.run_date else None) or get_settings().default_run_date
+    dt = _validate_run_date(req.run_date if req else None, get_settings().default_run_date)
     payload = await asyncio.to_thread(pipeline_adapter.inject_scenario1_failure, dt)
     incident = store.record_failure_incident(payload)
 
@@ -172,7 +205,7 @@ async def reset_pipeline(req: DateRequest | None = None) -> dict[str, Any]:
             detail=f"Rate limit active. Please wait {wait_s}s before resetting again.",
         )
 
-    dt = (req.run_date if req and req.run_date else None) or get_settings().default_run_date
+    dt = _validate_run_date(req.run_date if req else None, get_settings().default_run_date)
     payload = await asyncio.to_thread(pipeline_adapter.reset_to_clean, dt)
     store.reset_clean(dt)
     store.log_audit(
@@ -198,11 +231,13 @@ async def reset_pipeline(req: DateRequest | None = None) -> dict[str, Any]:
 async def chat_fallback(persona: str, req: ChatRequest) -> dict[str, Any]:
     if persona not in ("engineer", "stakeholder"):
         raise HTTPException(status_code=400, detail="persona must be 'engineer' or 'stakeholder'")
-    if not req.message.strip():
+    clean_msg = req.message.strip()
+    if not clean_msg:
         raise HTTPException(status_code=400, detail="message cannot be empty")
+    _enforce_chat_rate_limit()
     res = await run_text_chat(
         persona=persona,
-        message=req.message.strip(),
+        message=clean_msg,
         session_id=req.session_id,
         language=req.language,
     )
